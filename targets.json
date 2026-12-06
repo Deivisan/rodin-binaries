@@ -1,0 +1,10 @@
+[
+  { "name": "gh",     "lang": "go",   "src": "github.com/cli/cli/v2/cmd/gh@latest", "bin": "gh" },
+  { "name": "yq",     "lang": "go",   "src": "github.com/mikefarah/yq/v4@latest",  "bin": "yq" },
+  { "name": "just",   "lang": "rust", "src": "just",       "bin": "just" },
+  { "name": "delta",  "lang": "rust", "src": "git-delta",  "bin": "delta" },
+  { "name": "xh",     "lang": "rust", "src": "xh",         "bin": "xh" },
+  { "name": "sd",     "lang": "rust", "src": "sd",         "bin": "sd" },
+  { "name": "procs",  "lang": "rust", "src": "procs",      "bin": "procs" },
+  { "name": "bottom", "lang": "rust", "src": "bottom",     "bin": "btm" }
+]

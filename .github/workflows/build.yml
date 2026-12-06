@@ -1,0 +1,162 @@
+name: build aarch64 rodin binaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Nomes separados por vírgula (vazio = todos)"
+        required: false
+        default: ""
+      release:
+        description: "Publicar release com os binários"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ["targets.json", ".github/workflows/build.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  list:
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        shell: bash
+        run: |
+          set -euo pipefail
+          only="${{ inputs.only }}"
+          if [ -n "$only" ]; then
+            want=$(echo "$only" | tr -d ' ' | awk -F, '{for(i=1;i<=NF;i++) print $i}')
+            jq -c --arg want "$want" '[.[] | select(.name as $n | ($want | split("\n")) | index($n))]' targets.json > /tmp/m.json
+          else
+            jq -c '.' targets.json > /tmp/m.json
+          fi
+          echo "matriz: $(cat /tmp/m.json)"
+          echo "matrix=$(cat /tmp/m.json)" >> "$GITHUB_OUTPUT"
+
+  probe:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: toolchain
+        run: |
+          uname -m
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-14 g++-14 >/dev/null
+          gcc-14 --version | head -1
+      - name: aceita -mcpu=cortex-a725 ?
+        run: |
+          printf 'int main(void){return 0;}\n' > /tmp/t.c
+          gcc-14 -mcpu=cortex-a725 -O3 -o /tmp/t /tmp/t.c && echo "OK -mcpu=cortex-a725" || {
+            echo "FALHOU -mcpu; tentando -march"; 
+            gcc-14 -march=armv9.2-a+sve2+i8mm+bf16 -O3 -o /tmp/t /tmp/t.c && echo "OK -march armv9.2-a";
+          }
+          file /tmp/t
+          objdump -T /tmp/t | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1 || true
+
+  build:
+    needs: [list, probe]
+    if: needs.list.outputs.matrix != '[]'
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        target: ${{ fromJSON(needs.list.outputs.matrix) }}
+    name: ${{ matrix.target.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-14 g++-14 pkg-config >/dev/null
+          echo "CC=gcc-14" >> $GITHUB_ENV
+          echo "CXX=g++-14" >> $GITHUB_ENV
+
+      - name: go
+        if: matrix.target.lang == 'go'
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: rust
+        if: matrix.target.lang == 'rust'
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc -Vv | head -3
+
+      - name: build
+        env:
+          NAME: ${{ matrix.target.name }}
+          LANG_KIND: ${{ matrix.target.lang }}
+          SRC: ${{ matrix.target.src }}
+          BIN: ${{ matrix.target.bin }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          export RUSTFLAGS="-C target-cpu=cortex-a725 -C opt-level=3"
+          if [ "$LANG_KIND" = "go" ]; then
+            export CGO_ENABLED=0 GOOS=linux GOARCH=arm64
+            go install "$SRC"
+            cp "$(go env GOPATH)/bin/$BIN" "out/$BIN"
+          else
+            cargo install --locked --root /tmp/cargo "$SRC"
+            cp "/tmp/cargo/bin/$BIN" "out/$BIN"
+          fi
+          chmod +x "out/$BIN"
+          strip "out/$BIN" || true
+
+      - name: verificar
+        env:
+          BIN: ${{ matrix.target.bin }}
+        run: |
+          set -euo pipefail
+          f="out/$BIN"
+          file "$f"
+          file "$f" | grep -q aarch64 || { echo "::error::não é aarch64"; exit 1; }
+          glibc=$(objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1 || true)
+          echo "glibc exigida: ${glibc:-nenhuma (estático)}"
+          if [ -n "$glibc" ]; then
+            ver=${glibc#GLIBC_}
+            if [ "$(printf '%s\n2.43\n' "$ver" | sort -V | tail -1)" != "2.43" ]; then
+              echo "::error::$BIN exige $glibc > 2.43 do rodin"; exit 1
+            fi
+          fi
+          sve=$(objdump -d "$f" 2>/dev/null | grep -cE '\bsdot\b|\bsmmla\b|\bld1b\b' || true)
+          echo "instruções SVE/dotprod: $sve"
+          sha256sum "$f"
+          "$f" --version 2>/dev/null | head -1 || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.target.name }}
+          path: out/${{ matrix.target.bin }}
+          if-no-files-found: error
+
+  release:
+    needs: [build]
+    if: inputs.release && needs.build.result == 'success'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          chmod +x dist/*
+          ls -l dist
+          tag="build-$(date -u +%Y%m%d-%H%M)"
+          gh release create "$tag" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "rodin aarch64 $tag" \
+            --notes "Binários aarch64/A725 (SVE2, i8mm, bf16). glibc ≤ 2.43 ou estáticos."
