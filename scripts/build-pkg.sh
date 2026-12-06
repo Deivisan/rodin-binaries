@@ -31,7 +31,8 @@ esac
 
 # -mcpu casa a CPU do aparelho; o GCC 16 do ALARM aceita cortex-a725.
 # Mantem o hardening do ALARM (stack-protector, FORTIFY, stack-clash) e so acrescenta.
-BASE_CFLAGS=$(grep -m1 '^CFLAGS=' /etc/makepkg.conf | cut -d'"' -f2)
+# O CFLAGS do makepkg.conf quebra em varias linhas com "\", entao le via shell.
+BASE_CFLAGS=$(bash -c 'source /etc/makepkg.conf >/dev/null 2>&1; printf "%s" "$CFLAGS"')
 NOVO_CFLAGS="$BASE_CFLAGS -mcpu=cortex-a725 -O3 ${EXTRAFLAGS:-}"
 cat >> /etc/makepkg.conf <<CONF
 CFLAGS="$NOVO_CFLAGS"
