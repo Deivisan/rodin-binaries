@@ -59,7 +59,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: marca de tempo
-        run: echo "INICIO=$(date -u +%FT%TZ) EPOCH=$(date +%s)" | tee -a "$GITHUB_ENV"
+        run: |
+          echo "INICIO=$(date -u +%FT%TZ)" >> "$GITHUB_ENV"
+          echo "EPOCH=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: imagem do rootfs
         run: |
@@ -82,7 +84,8 @@ jobs:
       - name: verificar
         run: |
           set -euo pipefail
-          command -v objdump >/dev/null || sudo apt-get install -y -qq binutils >/dev/null
+          command -v objdump >/dev/null && command -v bsdtar >/dev/null || \
+            sudo apt-get install -y -qq binutils libarchive-tools >/dev/null
           shopt -s nullglob
           pkgs=(out/*.pkg.tar.zst out/*.pkg.tar.xz)
           [ ${#pkgs[@]} -gt 0 ] || { echo "::error::nenhum pacote gerado"; exit 1; }
@@ -107,7 +110,7 @@ jobs:
         run: |
           agora=$(date -u +%FT%TZ)
           dur=$(( $(date +%s) - EPOCH ))
-          echo "::error::${GITHUB_JOB} FALHOU em $agora (inicio $INICIO, ${dur}s)"
+          echo "::error::${GITHUB_JOB} FALHOU em $agora (inicio $INICIO, duracao ${dur}s)"
           {
             echo "### ${{ matrix.target.name }} — FALHOU"
             echo "- falhou em **$agora** (UTC)"

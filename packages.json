@@ -1,7 +1,24 @@
 [
-  { "name": "7zip",        "pkgdir": "7zip",        "extraflags": "-Wno-error=array-bounds -Wno-error=stringop-overflow" },
-  { "name": "poppler",     "pkgdir": "poppler",     "extra": "gpgme" },
-  { "name": "tesseract",   "pkgdir": "tesseract" },
-  { "name": "imagemagick", "pkgdir": "imagemagick" },
-  { "name": "ffmpeg",      "pkgdir": "ffmpeg" }
+  {
+    "name": "7zip",
+    "pkgdir": "7zip",
+    "extraflags": "-Wno-error=array-bounds -Wno-error=stringop-overflow"
+  },
+  {
+    "name": "poppler",
+    "pkgdir": "poppler",
+    "extra": "gpgme python"
+  },
+  {
+    "name": "tesseract",
+    "pkgdir": "tesseract"
+  },
+  {
+    "name": "imagemagick",
+    "pkgdir": "imagemagick"
+  },
+  {
+    "name": "ffmpeg",
+    "pkgdir": "ffmpeg"
+  }
 ]
