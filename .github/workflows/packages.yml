@@ -1,8 +1,8 @@
-name: build arch packages (chroot ARM)
+name: build arch packages (container ARM)
 
-# Metodologia: chroot com o rootfs oficial do Arch Linux ARM no runner ARM64 nativo.
-# O espelho ARM tem o mesmo gcc 16.1.1 e a mesma glibc 2.43 do rodin, então o pacote
-# sai com a mesma ABI do aparelho — sem sysroot improvisado e sem risco de GLIBC_2.44.
+# Metodologia: importa o rootfs oficial do Arch Linux ARM como imagem Docker e compila
+# dentro dele no runner ARM64 nativo. O espelho ARM tem o mesmo gcc 16.1.1 e a mesma
+# glibc 2.43 do rodin, então o pacote sai com a ABI exata do aparelho.
 
 on:
   workflow_dispatch:
@@ -21,7 +21,7 @@ permissions:
 
 env:
   ROOTFS_URL: http://mirror.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
-  R: /tmp/arch
+  IMAGE: rodin/alarm:latest
 
 jobs:
   list:
@@ -58,98 +58,73 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: rootfs
+      - name: imagem do rootfs
         run: |
           set -euo pipefail
           df -h / | tail -1
           curl -sL --retry 3 -o /tmp/rootfs.tgz "$ROOTFS_URL"
-          sudo mkdir -p "$R"
-          sudo tar -xzf /tmp/rootfs.tgz -C "$R"
-          sudo rm -f "$R/etc/resolv.conf"
-          printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee "$R/etc/resolv.conf" >/dev/null
-          sudo mkdir -p "$R/var/cache/pacman/pkg" "$R/dev/pts" "$R/dev/shm"
-          sudo mount -t tmpfs -o size=10G tmpfs "$R/var/cache/pacman/pkg"
-          sudo mount -t proc proc "$R/proc"
-          sudo mount -t sysfs sys "$R/sys"
-          sudo mount --bind /dev "$R/dev"
-          mount | grep -c "$R" || true
-          sudo sed -i '/^\[options\]/a DisableSandbox' "$R/etc/pacman.conf"
-          sudo grep -n DisableSandbox "$R/etc/pacman.conf"
-          sudo chroot "$R" /bin/bash -c 'getent hosts mirror.archlinuxarm.org || true'
+          docker import /tmp/rootfs.tgz "$IMAGE"
+          docker run --rm "$IMAGE" /bin/bash -c 'cat /etc/os-release | head -2; pacman --version | head -1'
 
-      - name: keyring + upgrade
-        run: |
-          set -euo pipefail
-          sudo chroot "$R" /bin/bash -c '
-            pacman-key --init >/dev/null 2>&1
-            pacman-key --populate archlinuxarm >/dev/null 2>&1
-            pacman -Syy --noconfirm
-            pacman -S --noconfirm --needed base-devel git sudo >/dev/null
-            pacman -Scc --noconfirm >/dev/null 2>&1
-            glibc=$(pacman -Q glibc | awk "{print \$2}")
-            gcc=$(pacman -Q gcc | awk "{print \$2}")
-            echo "glibc=$glibc gcc=$gcc"
-            df -h / | tail -1
-            case "$glibc" in
-              2.43*) echo "ABI do alvo confirmada" ;;
-              *) echo "::error::glibc $glibc difere da 2.43 do rodin"; exit 1 ;;
-            esac
-            id builder >/dev/null 2>&1 || useradd -m -G wheel builder
-            mkdir -p /etc/sudoers.d
-            echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
-          '
-
-      - name: flags da CPU
-        run: |
-          set -euo pipefail
-          sudo chroot "$R" /bin/bash -c '
-            cp /etc/makepkg.conf /etc/makepkg.conf.orig
-            sed -i -E "s|^#?CFLAGS=.*|CFLAGS=\"-mcpu=cortex-a725 -O3 -pipe -fno-plt\"|" /etc/makepkg.conf
-            sed -i -E "s|^#?CXXFLAGS=.*|CXXFLAGS=\"-mcpu=cortex-a725 -O3 -pipe -fno-plt\"|" /etc/makepkg.conf
-            sed -i -E "s|^#?MAKEFLAGS=.*|MAKEFLAGS=\"-j$(nproc)\"|" /etc/makepkg.conf
-            sed -i -E "s|^OPTIONS=.*|OPTIONS=(strip docs !libtool !staticlibs emptydirs zipman purge !debug !lto)|" /etc/makepkg.conf
-            grep -E "^(CFLAGS|CXXFLAGS|MAKEFLAGS)" /etc/makepkg.conf
-            printf "int main(void){return 0;}\n" > /tmp/t.c
-            gcc -mcpu=cortex-a725 -O3 -o /tmp/t /tmp/t.c && echo "gcc aceita -mcpu=cortex-a725"
-          '
-
-      - name: makepkg
+      - name: build
         env:
           PKGDIR: ${{ matrix.target.pkgdir }}
         run: |
           set -euo pipefail
-          sudo chroot "$R" /bin/bash -c "
+          mkdir -p "$PWD/out" && chmod 777 "$PWD/out"
+          docker run --rm -e PKGDIR="$PKGDIR" -v "$PWD/out:/out" "$IMAGE" /bin/bash -c '
             set -euo pipefail
+            sed -i "/^\[options\]/a DisableSandbox" /etc/pacman.conf
+            pacman-key --init >/dev/null 2>&1
+            pacman-key --populate archlinuxarm >/dev/null 2>&1
+            pacman -Syy --noconfirm >/dev/null
+            pacman -S --noconfirm --needed base-devel git sudo >/dev/null
+            glibc=$(pacman -Q glibc | awk "{print \$2}")
+            gcc=$(pacman -Q gcc | awk "{print \$2}")
+            echo "glibc=$glibc gcc=$gcc"
+            case "$glibc" in 2.43*) ;; *) echo "::error::glibc $glibc != 2.43 do rodin"; exit 1;; esac
+
+            sed -i -E "s|^#?CFLAGS=.*|CFLAGS=\"-mcpu=cortex-a725 -O3 -pipe -fno-plt\"|" /etc/makepkg.conf
+            sed -i -E "s|^#?CXXFLAGS=.*|CXXFLAGS=\"-mcpu=cortex-a725 -O3 -pipe -fno-plt\"|" /etc/makepkg.conf
+            sed -i -E "s|^#?MAKEFLAGS=.*|MAKEFLAGS=\"-j$(nproc)\"|" /etc/makepkg.conf
+            sed -i -E "s|^OPTIONS=.*|OPTIONS=(strip docs !libtool !staticlibs emptydirs zipman purge !debug !lto)|" /etc/makepkg.conf
+            printf "int main(void){return 0;}\n" > /tmp/t.c
+            gcc -mcpu=cortex-a725 -O3 -o /tmp/t /tmp/t.c && echo "gcc aceita -mcpu=cortex-a725"
+
+            id builder >/dev/null 2>&1 || useradd -m builder
+            mkdir -p /etc/sudoers.d && echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
             mkdir -p /build && chown builder /build
             cd /build
-            url=\"https://gitlab.archlinux.org/archlinux/packaging/packages/\$PKGDIR/-/archive/main/\$PKGDIR-main.tar.gz\"
-            curl -sL --retry 3 -o pkg.tar.gz \"\$url\" || { echo \"::error::PKGBUILD \$PKGDIR nao baixou\"; exit 1; }
-            mkdir -p \$PKGDIR && tar -xzf pkg.tar.gz -C \$PKGDIR --strip-components=1
-            chown -R builder /build/\$PKGDIR
-            cd /build/\$PKGDIR
-            sed -i -E \"s/^arch=\(.*\)/arch=('aarch64')/\" PKGBUILD
-            PACKAGER='rodin aarch64' sudo -u builder makepkg -sf --noconfirm --skippgpcheck --nocheck
-            ls -l *.pkg.tar.*
-          "
+            url="https://gitlab.archlinux.org/archlinux/packaging/packages/$PKGDIR/-/archive/main/$PKGDIR-main.tar.gz"
+            curl -sL --retry 3 -o pkg.tar.gz "$url" || { echo "::error::PKGBUILD $PKGDIR nao baixou"; exit 1; }
+            mkdir -p "$PKGDIR" && tar -xzf pkg.tar.gz -C "$PKGDIR" --strip-components=1
+            chown -R builder /build
+            cd "/build/$PKGDIR"
+            sed -i -E "s/^arch=\(.*\)/arch=(\x27aarch64\x27)/" PKGBUILD
+            grep -E "^(pkgver|arch)=" PKGBUILD
+            PACKAGER="rodin aarch64" sudo -u builder makepkg -sf --noconfirm --skippgpcheck --nocheck
+            cp -v ./*.pkg.tar.* /out/
+          '
 
       - name: verificar
         run: |
           set -euo pipefail
-          sudo find "$R"/build -name '*.pkg.tar.*' -exec cp -t /tmp/ {} +
           shopt -s nullglob
-          pkgs=(/tmp/*.pkg.tar.zst /tmp/*.pkg.tar.xz)
+          pkgs=(out/*.pkg.tar.zst out/*.pkg.tar.xz)
           [ ${#pkgs[@]} -gt 0 ] || { echo "::error::nenhum pacote gerado"; exit 1; }
-          mkdir -p out && rm -rf /tmp/x && mkdir /tmp/x
           for p in "${pkgs[@]}"; do
-            cp "$p" out/
-            rm -rf /tmp/x/* && bsdtar -xf "$p" -C /tmp/x
+            rm -rf /tmp/x && mkdir /tmp/x && bsdtar -xf "$p" -C /tmp/x
             n=$(bsdtar -xOf "$p" .PKGINFO | sed -nE 's/^pkgname = //p' | head -1)
             v=$(bsdtar -xOf "$p" .PKGINFO | sed -nE 's/^pkgver = //p' | head -1)
-            bad=$(find /tmp/x -type f -exec objdump -T {} \; 2>/dev/null | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1)
-            echo "$n $v (GLIBC máx: ${bad:-estático})"
-            [ -n "$bad" ] && [ "$(printf '%s\n2.43\n' "${bad#GLIBC_}" | sort -V | tail -1)" != "2.43" ] && { echo "::error::$n exige $bad"; exit 1; }
-            ne=$(find /tmp/x/usr/bin /tmp/x/usr/lib 2>/dev/null -type f | xargs -r file -b 2>/dev/null | grep -c ELF || true)
-            echo "  ELF: $ne | sve: $(find /tmp/x -type f -exec objdump -d {} \; 2>/dev/null | grep -cE '\bsdot\b|\bsmmla\b|\bld1b\b' || true)"
+            max=$(find /tmp/x -type f -exec objdump -T {} \; 2>/dev/null | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1)
+            sve=$(find /tmp/x -type f -exec objdump -d {} \; 2>/dev/null | grep -cE '\bsdot\b|\bsmmla\b|\bld1b\b' || true)
+            echo "$n $v | GLIBC máx: ${max:-estático} | sve/dotprod: $sve | $(du -h "$p" | cut -f1)"
+            if [ -n "$max" ] && [ "$(printf '%s\n2.43\n' "${max#GLIBC_}" | sort -V | tail -1)" != "2.43" ]; then
+              echo "::error::$n exige $max, acima da 2.43 do rodin"; exit 1
+            fi
+            if ! bsdtar -tf "$p" | grep -qE '^usr/(bin|lib)/'; then
+              echo "::error::$n sem binários em usr/bin ou usr/lib"; exit 1
+            fi
           done
           ls -l out
 
@@ -173,4 +148,4 @@ jobs:
           tag="pkgs-$(date -u +%Y%m%d-%H%M)"
           gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "Arch ARM aarch64 $tag" \
-            --notes "Pacotes compilados no chroot ALARM (gcc 16, glibc 2.43), -mcpu=cortex-a725."
+            --notes "compilado no rootfs ALARM (gcc 16, glibc 2.43) com -mcpu=cortex-a725."
