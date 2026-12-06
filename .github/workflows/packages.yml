@@ -17,7 +17,11 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: pkgs-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   ROOTFS_URL: http://mirror.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
@@ -29,7 +33,7 @@ jobs:
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: m
         shell: bash
         run: |
@@ -46,9 +50,9 @@ jobs:
 
   build:
     needs: list
-    if: needs.list.outputs.matrix != '[]'
-    runs-on: ubuntu-24.04-arm
+    if: needs.list.outputs.matrix != '' && needs.list.outputs.matrix != '[]'
     timeout-minutes: 300
+    runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -56,7 +60,7 @@ jobs:
         target: ${{ fromJSON(needs.list.outputs.matrix) }}
     name: ${{ matrix.target.name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: marca de tempo
         run: |
@@ -67,17 +71,25 @@ jobs:
         run: |
           set -euo pipefail
           df -h / | tail -1
-          curl -sL --retry 3 -o /tmp/rootfs.tgz "$ROOTFS_URL"
+          curl -fsSL --retry 3 --retry-all-errors -o /tmp/rootfs.tgz "$ROOTFS_URL"
+          curl -fsSL --retry 3 -o /tmp/rootfs.md5 "$ROOTFS_URL.md5"
+          esperado=$(awk '{print $1}' /tmp/rootfs.md5)
+          obtido=$(md5sum /tmp/rootfs.tgz | awk '{print $1}')
+          [ "$esperado" = "$obtido" ] || { echo "::error::md5 do rootfs nao confere"; exit 1; }
           docker import /tmp/rootfs.tgz "$IMAGE"
+          rm -f /tmp/rootfs.tgz /tmp/rootfs.md5
           docker run --rm "$IMAGE" /bin/bash -c 'cat /etc/os-release | head -2; pacman --version | head -1'
 
       - name: build
         env:
           PKGDIR: ${{ matrix.target.pkgdir }}
+          EXTRA: ${{ matrix.target.extra }}
+          EXTRAFLAGS: ${{ matrix.target.extraflags }}
+          PATCH: ${{ matrix.target.patch }}
         run: |
           set -euo pipefail
           mkdir -p "$PWD/out" && chmod 777 "$PWD/out"
-          docker run --rm -e PKGDIR="$PKGDIR" -e EXTRA="${{ matrix.target.extra }}" -e EXTRAFLAGS="${{ matrix.target.extraflags }}" -e PATCH="${{ matrix.target.patch }}" \
+          docker run --rm -e PKGDIR -e EXTRA -e EXTRAFLAGS -e PATCH \
             -v "$PWD/scripts:/scripts:ro" -v "$PWD/out:/out" \
             "$IMAGE" /bin/bash /scripts/build-pkg.sh
 
@@ -97,8 +109,9 @@ jobs:
             rm -rf /tmp/x && mkdir /tmp/x && bsdtar -xf "$p" -C /tmp/x
             n=$(bsdtar -xOf "$p" .PKGINFO | sed -nE 's/^pkgname = //p' | head -1)
             v=$(bsdtar -xOf "$p" .PKGINFO | sed -nE 's/^pkgver = //p' | head -1)
-            max=$(find /tmp/x -type f -exec objdump -T {} \; 2>/dev/null | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1)
-            sve=$(find /tmp/x -type f -exec objdump -d {} \; 2>/dev/null | grep -cE '\bsdot\b|\bsmmla\b|\bld1b\b' || true)
+            max=$(find /tmp/x -type f -perm -u+x -exec objdump -T {} \; 2>/dev/null | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1 || true)
+            [ -n "$max" ] || max=$(find /tmp/x -name '*.so*' -exec objdump -T {} \; 2>/dev/null | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1 || true)
+            sve=$(find /tmp/x -type f -perm -u+x -exec objdump -d {} \; 2>/dev/null | grep -cE '\bsdot\b|\bsmmla\b|\bld1b\b' || true)
             echo "$n $v | GLIBC máx: ${max:-estático} | sve/dotprod: $sve | $(du -h "$p" | cut -f1)"
             if [ -n "$max" ] && [ "$(printf '%s\n2.43\n' "${max#GLIBC_}" | sort -V | tail -1)" != "2.43" ]; then
               echo "::error::$n exige $max, acima da 2.43 do rodin"; exit 1
@@ -122,7 +135,7 @@ jobs:
             echo "- inicio: $INICIO | duracao: ${dur}s"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pkg-${{ matrix.target.name }}
           path: out/*
@@ -132,6 +145,10 @@ jobs:
     needs: [build]
     if: always()
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: linha do tempo exata
         env:
@@ -154,14 +171,17 @@ jobs:
     needs: [build]
     if: inputs.release && needs.build.result == 'success'
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { path: dist, merge-multiple: true }
       - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="pkgs-$(date -u +%Y%m%d-%H%M)"
+          tag="pkgs-${GITHUB_RUN_ID}"
           gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "Arch ARM aarch64 $tag" \
             --notes "compilado no rootfs ALARM (gcc 16, glibc 2.43) com -mcpu=cortex-a725."

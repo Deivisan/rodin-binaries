@@ -13,7 +13,8 @@ echo "[$(ts)] == alvo: $PKGDIR"
 sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
 pacman-key --init >/dev/null 2>&1
 pacman-key --populate archlinuxarm >/dev/null 2>&1
-# atualizacao completa: evita mistura de versoes (expat x python)
+# chaves primeiro (rootfs do mirror pode estar defasado), depois upgrade completo
+pacman -Sy --noconfirm archlinuxarm-keyring >/dev/null 2>&1 || true
 pacman -Syu --noconfirm --needed base-devel git sudo >/dev/null
 if [ -n "${EXTRA:-}" ]; then
   echo "[$(ts)] dependencias extras: $EXTRA"
@@ -29,16 +30,15 @@ case "$glibc" in
 esac
 
 # -mcpu casa a CPU do aparelho; o GCC 16 do ALARM aceita cortex-a725.
+# Mantem o hardening do ALARM (stack-protector, FORTIFY, stack-clash) e so acrescenta.
+BASE_CFLAGS=$(grep -m1 '^CFLAGS=' /etc/makepkg.conf | cut -d'"' -f2)
+NOVO_CFLAGS="$BASE_CFLAGS -mcpu=cortex-a725 -O3 ${EXTRAFLAGS:-}"
 cat >> /etc/makepkg.conf <<CONF
-CFLAGS="-mcpu=cortex-a725 -O3 -pipe -fno-plt"
-CXXFLAGS="-mcpu=cortex-a725 -O3 -pipe -fno-plt"
+CFLAGS="$NOVO_CFLAGS"
+CXXFLAGS="$NOVO_CFLAGS -Wp,-D_GLIBCXX_ASSERTIONS"
 MAKEFLAGS="-j$(nproc)"
-FLAGS_EXTRA="${EXTRAFLAGS:-}"
 OPTIONS=(strip docs !libtool !staticlibs emptydirs zipman purge !debug !lto)
 CONF
-if [ -n "${EXTRAFLAGS:-}" ]; then
-  sed -i -E "s|^(CFLAGS=.*)\"|\1 $EXTRAFLAGS\"|; s|^(CXXFLAGS=.*)\"|\1 $EXTRAFLAGS\"|" /etc/makepkg.conf
-fi
 grep -E '^(CFLAGS|CXXFLAGS|MAKEFLAGS|OPTIONS)=' /etc/makepkg.conf | tail -4
 
 printf 'int main(void){return 0;}\n' > /tmp/t.c
@@ -66,7 +66,7 @@ fi
 grep -E '^(pkgver|arch)=' PKGBUILD
 
 echo "[$(ts)] iniciando makepkg"
-PACKAGER="rodin aarch64" sudo -u builder makepkg -sf --noconfirm --skippgpcheck --nocheck
+sudo -u builder env PACKAGER="rodin aarch64" makepkg -sf --noconfirm --skippgpcheck --nocheck
 
 shopt -s nullglob
 pkgs=(./*.pkg.tar.zst ./*.pkg.tar.xz)
@@ -75,4 +75,5 @@ if [ ${#pkgs[@]} -eq 0 ]; then
   exit 1
 fi
 cp -v "${pkgs[@]}" /out/
+pacman -Scc --noconfirm >/dev/null 2>&1 || true
 echo "[$(ts)] pacote pronto"

@@ -16,7 +16,11 @@ on:
     paths: ["targets.json", ".github/workflows/build.yml"]
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: bins-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   list:
@@ -24,7 +28,7 @@ jobs:
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: m
         shell: bash
         run: |
@@ -69,10 +73,12 @@ jobs:
         target: ${{ fromJSON(needs.list.outputs.matrix) }}
     name: ${{ matrix.target.name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: deps
+        shell: bash
         run: |
+          set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc-14 g++-14 pkg-config >/dev/null
           echo "CC=gcc-14" >> $GITHUB_ENV
@@ -80,7 +86,7 @@ jobs:
 
       - name: go
         if: matrix.target.lang == 'go'
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: false
@@ -134,7 +140,7 @@ jobs:
           sha256sum "$f"
           "$f" --version 2>/dev/null | head -1 || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bin-${{ matrix.target.name }}
           path: out/${{ matrix.target.bin }}
@@ -145,7 +151,7 @@ jobs:
     if: inputs.release && needs.build.result == 'success'
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -155,7 +161,7 @@ jobs:
         run: |
           chmod +x dist/*
           ls -l dist
-          tag="build-$(date -u +%Y%m%d-%H%M)"
+          tag="build-${GITHUB_RUN_ID}"
           gh release create "$tag" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "rodin aarch64 $tag" \
