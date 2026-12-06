@@ -34,9 +34,13 @@ esac
 # O CFLAGS do makepkg.conf quebra em varias linhas com "\", entao le via shell.
 BASE_CFLAGS=$(bash -c 'source /etc/makepkg.conf >/dev/null 2>&1; printf "%s" "$CFLAGS"')
 # No aarch64 do GCC o -march tem PRECEDENCIA sobre o -mcpu: o -march=armv8-a do ALARM
-# desligaria SVE2/i8mm/bf16. Troca-se o -march e mantem-se -mcpu para o agendamento.
+# desligaria SVE2/i8mm/bf16. O -march e REMOVIDO e fica so o -mcpu, que ja traz o
+# conjunto exato da CPU (armv9.2-a, sve2, sve2-bitperm, i8mm, bf16, dotprod, rcpc) —
+# um -march explicito mais pobre removia o sve2-bitperm, que o A725 tem.
 BASE_CFLAGS=$(echo "$BASE_CFLAGS" | sed -E 's/-march=[^ ]+//g')
-NOVO_CFLAGS="$BASE_CFLAGS -mcpu=cortex-a725 -march=armv9.2-a+sve2+i8mm+bf16 -O3 ${EXTRAFLAGS:-}"
+# -fno-semantic-interposition: deixa o GCC otimizar chamadas internas das .so
+# (libavcodec, libpoppler, libMagickCore) sem passar pela PLT.
+NOVO_CFLAGS="$BASE_CFLAGS -mcpu=cortex-a725 -O3 -fno-semantic-interposition ${EXTRAFLAGS:-}"
 cat >> /etc/makepkg.conf <<CONF
 CFLAGS="$NOVO_CFLAGS"
 CXXFLAGS="$NOVO_CFLAGS -Wp,-D_GLIBCXX_ASSERTIONS"
@@ -63,6 +67,11 @@ chown -R builder /build
 cd "/build/$PKGDIR"
 
 sed -i -E "s/^arch=\(.*\)/arch=('aarch64')/" PKGBUILD
+# pkgrel com sufixo: o pacote passa a ser MAIS NOVO que o do repo, entao o
+# `pacman -Syu` nao troca por binario generico. Quando o upstream sobe a versao,
+# o repo volta a ganhar e a gente recompila.
+sed -i -E "s/^pkgrel=([0-9]+)/pkgrel=\1.rodin/" PKGBUILD
+grep -E '^pkgrel=' PKGBUILD
 if [ -n "${PATCH:-}" ]; then
   echo "[$(ts)] aplicando ajuste: $PATCH"
   eval "$PATCH"
