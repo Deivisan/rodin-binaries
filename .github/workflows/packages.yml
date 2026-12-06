@@ -96,8 +96,9 @@ jobs:
       - name: verificar
         run: |
           set -euo pipefail
-          command -v objdump >/dev/null && command -v bsdtar >/dev/null || \
+          if ! command -v objdump >/dev/null || ! command -v bsdtar >/dev/null; then
             sudo apt-get install -y -qq binutils libarchive-tools >/dev/null
+          fi
           shopt -s nullglob
           pkgs=(out/*.pkg.tar.zst out/*.pkg.tar.xz)
           [ ${#pkgs[@]} -gt 0 ] || { echo "::error::nenhum pacote gerado"; exit 1; }
@@ -116,9 +117,12 @@ jobs:
             if [ -n "$max" ] && [ "$(printf '%s\n2.43\n' "${max#GLIBC_}" | sort -V | tail -1)" != "2.43" ]; then
               echo "::error::$n exige $max, acima da 2.43 do rodin"; exit 1
             fi
-            if ! bsdtar -tf "$p" | grep -qE '^usr/(bin|lib)/'; then
-              echo "::error::$n sem binários em usr/bin ou usr/lib"; exit 1
-            fi
+            lista=$(bsdtar -tf "$p")
+            case "$lista" in
+              *usr/bin/*|*usr/lib/*) ;;
+              *) echo "::error::$n sem binarios em usr/bin ou usr/lib"; exit 1;;
+            esac
+
           done
           rm -rf out && mv sanit out
           ls -l out
