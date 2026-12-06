@@ -84,10 +84,13 @@ jobs:
             echo "glibc=$glibc gcc=$gcc"
             case "$glibc" in 2.43*) ;; *) echo "::error::glibc $glibc != 2.43 do rodin"; exit 1;; esac
 
-            sed -i -E "s|^#?CFLAGS=.*|CFLAGS=\"-mcpu=cortex-a725 -O3 -pipe -fno-plt\"|" /etc/makepkg.conf
-            sed -i -E "s|^#?CXXFLAGS=.*|CXXFLAGS=\"-mcpu=cortex-a725 -O3 -pipe -fno-plt\"|" /etc/makepkg.conf
-            sed -i -E "s|^#?MAKEFLAGS=.*|MAKEFLAGS=\"-j$(nproc)\"|" /etc/makepkg.conf
-            sed -i -E "s|^OPTIONS=.*|OPTIONS=(strip docs !libtool !staticlibs emptydirs zipman purge !debug !lto)|" /etc/makepkg.conf
+            printf '%s\n' \
+              'CFLAGS="-mcpu=cortex-a725 -O3 -pipe -fno-plt"' \
+              'CXXFLAGS="-mcpu=cortex-a725 -O3 -pipe -fno-plt"' \
+              "MAKEFLAGS=\"-j\$(nproc)\"" \
+              'OPTIONS=(strip docs !libtool !staticlibs emptydirs zipman purge !debug !lto)' \
+              >> /etc/makepkg.conf
+            tail -5 /etc/makepkg.conf
             printf "int main(void){return 0;}\n" > /tmp/t.c
             gcc -mcpu=cortex-a725 -O3 -o /tmp/t /tmp/t.c && echo "gcc aceita -mcpu=cortex-a725"
 
