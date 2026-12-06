@@ -72,6 +72,8 @@ jobs:
           sudo mount -t sysfs sys "$R/sys"
           sudo mount --bind /dev "$R/dev"
           mount | grep -c "$R" || true
+          sudo sed -i '/^\[options\]/a DisableSandbox' "$R/etc/pacman.conf"
+          sudo grep -n DisableSandbox "$R/etc/pacman.conf"
           sudo chroot "$R" /bin/bash -c 'getent hosts mirror.archlinuxarm.org || true'
 
       - name: keyring + upgrade
