@@ -61,11 +61,15 @@ jobs:
       - name: rootfs
         run: |
           set -euo pipefail
+          df -h / | tail -1
           curl -sL --retry 3 -o /tmp/rootfs.tgz "$ROOTFS_URL"
           sudo mkdir -p "$R"
           sudo tar -xzf /tmp/rootfs.tgz -C "$R"
-          sudo cp /etc/resolv.conf "$R/etc/resolv.conf"
-          for d in proc sys dev dev/pts; do sudo mount --bind "/$d" "$R/$d"; done
+          sudo rm -f "$R/etc/resolv.conf"
+          printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee "$R/etc/resolv.conf" >/dev/null
+          sudo mkdir -p "$R/var/cache/pacman/pkg" "$R/dev/pts" "$R/dev/shm"
+          for d in proc sys dev dev/pts dev/shm; do sudo mount --bind "/$d" "$R/$d"; done
+          sudo chroot "$R" /bin/bash -c 'getent hosts mirror.archlinuxarm.org || true'
 
       - name: keyring + upgrade
         run: |
@@ -73,16 +77,19 @@ jobs:
           sudo chroot "$R" /bin/bash -c '
             pacman-key --init >/dev/null 2>&1
             pacman-key --populate archlinuxarm >/dev/null 2>&1
-            pacman -Syu --noconfirm --needed >/dev/null
+            pacman -Syy --noconfirm >/dev/null
             pacman -S --noconfirm --needed base-devel git sudo >/dev/null
+            pacman -Scc --noconfirm >/dev/null 2>&1
             glibc=$(pacman -Q glibc | awk "{print \$2}")
             gcc=$(pacman -Q gcc | awk "{print \$2}")
             echo "glibc=$glibc gcc=$gcc"
+            df -h / | tail -1
             case "$glibc" in
               2.43*) echo "ABI do alvo confirmada" ;;
               *) echo "::error::glibc $glibc difere da 2.43 do rodin"; exit 1 ;;
             esac
             id builder >/dev/null 2>&1 || useradd -m -G wheel builder
+            mkdir -p /etc/sudoers.d
             echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
           '
 
