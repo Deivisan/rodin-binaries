@@ -67,11 +67,13 @@ chown -R builder /build
 cd "/build/$PKGDIR"
 
 sed -i -E "s/^arch=\(.*\)/arch=('aarch64')/" PKGBUILD
-# pkgrel com sufixo: o pacote passa a ser MAIS NOVO que o do repo, entao o
-# `pacman -Syu` nao troca por binario generico. Quando o upstream sobe a versao,
-# o repo volta a ganhar e a gente recompila.
-sed -i -E "s/^pkgrel=([0-9]+)/pkgrel=\1.rodin/" PKGBUILD
-grep -E '^pkgrel=' PKGBUILD
+# pkgrel + 1: o pacote passa a ser MAIS NOVO que o do repo (26.06-2 > 26.06-1),
+# entao `pacman -Syu` nao troca por binario generico. Quando o upstream sobe a
+# versao, o repo volta a ganhar (26.07-1 > 26.06-2) e a gente recompila.
+pkgrel_atual=$(sed -nE 's/^pkgrel=(.*)/\1/p' PKGBUILD | head -1)
+pkgrel_novo=$(( ${pkgrel_atual%%.*} + 1 ))
+sed -i -E "s/^pkgrel=.*/pkgrel=$pkgrel_novo/" PKGBUILD
+grep -E '^(pkgver|pkgrel)=' PKGBUILD | tr '\n' ' '; echo
 if [ -n "${PATCH:-}" ]; then
   echo "[$(ts)] aplicando ajuste: $PATCH"
   eval "$PATCH"
