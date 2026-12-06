@@ -33,7 +33,10 @@ esac
 # Mantem o hardening do ALARM (stack-protector, FORTIFY, stack-clash) e so acrescenta.
 # O CFLAGS do makepkg.conf quebra em varias linhas com "\", entao le via shell.
 BASE_CFLAGS=$(bash -c 'source /etc/makepkg.conf >/dev/null 2>&1; printf "%s" "$CFLAGS"')
-NOVO_CFLAGS="$BASE_CFLAGS -mcpu=cortex-a725 -O3 ${EXTRAFLAGS:-}"
+# No aarch64 do GCC o -march tem PRECEDENCIA sobre o -mcpu: o -march=armv8-a do ALARM
+# desligaria SVE2/i8mm/bf16. Troca-se o -march e mantem-se -mcpu para o agendamento.
+BASE_CFLAGS=$(echo "$BASE_CFLAGS" | sed -E 's/-march=[^ ]+//g')
+NOVO_CFLAGS="$BASE_CFLAGS -mcpu=cortex-a725 -march=armv9.2-a+sve2+i8mm+bf16 -O3 ${EXTRAFLAGS:-}"
 cat >> /etc/makepkg.conf <<CONF
 CFLAGS="$NOVO_CFLAGS"
 CXXFLAGS="$NOVO_CFLAGS -Wp,-D_GLIBCXX_ASSERTIONS"
