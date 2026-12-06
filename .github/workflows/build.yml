@@ -103,7 +103,7 @@ jobs:
           mkdir -p out
           export RUSTFLAGS="-C target-cpu=cortex-a725 -C opt-level=3"
           if [ "$LANG_KIND" = "go" ]; then
-            export CGO_ENABLED=0 GOOS=linux GOARCH=arm64
+            export CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOARM64=v9.2
             go install "$SRC"
             cp "$(go env GOPATH)/bin/$BIN" "out/$BIN"
           else
