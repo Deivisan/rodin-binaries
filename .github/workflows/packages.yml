@@ -89,7 +89,11 @@ jobs:
           shopt -s nullglob
           pkgs=(out/*.pkg.tar.zst out/*.pkg.tar.xz)
           [ ${#pkgs[@]} -gt 0 ] || { echo "::error::nenhum pacote gerado"; exit 1; }
+          rm -rf sanit && mkdir sanit
           for p in "${pkgs[@]}"; do
+            b=$(basename "$p" | tr ':' '_')
+            cp "$p" "sanit/$b"
+            p="sanit/$b"
             rm -rf /tmp/x && mkdir /tmp/x && bsdtar -xf "$p" -C /tmp/x
             n=$(bsdtar -xOf "$p" .PKGINFO | sed -nE 's/^pkgname = //p' | head -1)
             v=$(bsdtar -xOf "$p" .PKGINFO | sed -nE 's/^pkgver = //p' | head -1)
@@ -103,6 +107,7 @@ jobs:
               echo "::error::$n sem binários em usr/bin ou usr/lib"; exit 1
             fi
           done
+          rm -rf out && mv sanit out
           ls -l out
 
       - name: hook de falha
