@@ -19,6 +19,7 @@
   },
   {
     "name": "ffmpeg",
-    "pkgdir": "ffmpeg"
+    "pkgdir": "ffmpeg",
+    "patch": "sed -i '/^  svt-av1$/d; /--enable-libsvtav1/d' PKGBUILD"
   }
 ]

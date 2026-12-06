@@ -59,6 +59,10 @@ chown -R builder /build
 cd "/build/$PKGDIR"
 
 sed -i -E "s/^arch=\(.*\)/arch=('aarch64')/" PKGBUILD
+if [ -n "${PATCH:-}" ]; then
+  echo "[$(ts)] aplicando ajuste: $PATCH"
+  eval "$PATCH"
+fi
 grep -E '^(pkgver|arch)=' PKGBUILD
 
 echo "[$(ts)] iniciando makepkg"

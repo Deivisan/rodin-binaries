@@ -77,7 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$PWD/out" && chmod 777 "$PWD/out"
-          docker run --rm -e PKGDIR="$PKGDIR" -e EXTRA="${{ matrix.target.extra }}" -e EXTRAFLAGS="${{ matrix.target.extraflags }}" \
+          docker run --rm -e PKGDIR="$PKGDIR" -e EXTRA="${{ matrix.target.extra }}" -e EXTRAFLAGS="${{ matrix.target.extraflags }}" -e PATCH="${{ matrix.target.patch }}" \
             -v "$PWD/scripts:/scripts:ro" -v "$PWD/out:/out" \
             "$IMAGE" /bin/bash /scripts/build-pkg.sh
 
