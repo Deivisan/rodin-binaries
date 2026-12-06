@@ -1,0 +1,7 @@
+[
+  { "name": "7zip",       "pkgdir": "7zip" },
+  { "name": "poppler",    "pkgdir": "poppler" },
+  { "name": "tesseract",  "pkgdir": "tesseract" },
+  { "name": "imagemagick","pkgdir": "imagemagick" },
+  { "name": "ffmpeg",     "pkgdir": "ffmpeg" }
+]

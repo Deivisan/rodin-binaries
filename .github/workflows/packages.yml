@@ -1,0 +1,163 @@
+name: build arch packages (chroot ARM)
+
+# Metodologia: chroot com o rootfs oficial do Arch Linux ARM no runner ARM64 nativo.
+# O espelho ARM tem o mesmo gcc 16.1.1 e a mesma glibc 2.43 do rodin, então o pacote
+# sai com a mesma ABI do aparelho — sem sysroot improvisado e sem risco de GLIBC_2.44.
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Pacotes separados por vírgula (vazio = todos)"
+        required: false
+        default: ""
+      release:
+        description: "Publicar release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  ROOTFS_URL: http://mirror.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
+  R: /tmp/arch
+
+jobs:
+  list:
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        shell: bash
+        run: |
+          set -euo pipefail
+          only="${{ inputs.only }}"
+          if [ -n "$only" ]; then
+            want=$(echo "$only" | tr -d ' ' | awk -F, '{for(i=1;i<=NF;i++) print $i}')
+            jq -c --arg want "$want" '[.[] | select(.name as $n | ($want | split("\n")) | index($n))]' packages.json > /tmp/m.json
+          else
+            jq -c '.' packages.json > /tmp/m.json
+          fi
+          echo "matriz: $(cat /tmp/m.json)"
+          echo "matrix=$(cat /tmp/m.json)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: list
+    if: needs.list.outputs.matrix != '[]'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        target: ${{ fromJSON(needs.list.outputs.matrix) }}
+    name: ${{ matrix.target.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: rootfs
+        run: |
+          set -euo pipefail
+          curl -sL --retry 3 -o /tmp/rootfs.tgz "$ROOTFS_URL"
+          sudo mkdir -p "$R"
+          sudo tar -xzf /tmp/rootfs.tgz -C "$R"
+          sudo cp /etc/resolv.conf "$R/etc/resolv.conf"
+          for d in proc sys dev dev/pts; do sudo mount --bind "/$d" "$R/$d"; done
+
+      - name: keyring + upgrade
+        run: |
+          set -euo pipefail
+          sudo chroot "$R" /bin/bash -c '
+            pacman-key --init >/dev/null 2>&1
+            pacman-key --populate archlinuxarm >/dev/null 2>&1
+            pacman -Syu --noconfirm --needed >/dev/null
+            pacman -S --noconfirm --needed base-devel git sudo >/dev/null
+            glibc=$(pacman -Q glibc | awk "{print \$2}")
+            gcc=$(pacman -Q gcc | awk "{print \$2}")
+            echo "glibc=$glibc gcc=$gcc"
+            case "$glibc" in
+              2.43*) echo "ABI do alvo confirmada" ;;
+              *) echo "::error::glibc $glibc difere da 2.43 do rodin"; exit 1 ;;
+            esac
+            id builder >/dev/null 2>&1 || useradd -m -G wheel builder
+            echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
+          '
+
+      - name: flags da CPU
+        run: |
+          set -euo pipefail
+          sudo chroot "$R" /bin/bash -c '
+            cp /etc/makepkg.conf /etc/makepkg.conf.orig
+            sed -i -E "s|^#?CFLAGS=.*|CFLAGS=\"-mcpu=cortex-a725 -O3 -pipe -fno-plt\"|" /etc/makepkg.conf
+            sed -i -E "s|^#?CXXFLAGS=.*|CXXFLAGS=\"-mcpu=cortex-a725 -O3 -pipe -fno-plt\"|" /etc/makepkg.conf
+            sed -i -E "s|^#?MAKEFLAGS=.*|MAKEFLAGS=\"-j$(nproc)\"|" /etc/makepkg.conf
+            sed -i -E "s|^OPTIONS=.*|OPTIONS=(strip docs !libtool !staticlibs emptydirs zipman purge !debug !lto)|" /etc/makepkg.conf
+            grep -E "^(CFLAGS|CXXFLAGS|MAKEFLAGS)" /etc/makepkg.conf
+            printf "int main(void){return 0;}\n" > /tmp/t.c
+            gcc -mcpu=cortex-a725 -O3 -o /tmp/t /tmp/t.c && echo "gcc aceita -mcpu=cortex-a725"
+          '
+
+      - name: makepkg
+        env:
+          PKGDIR: ${{ matrix.target.pkgdir }}
+        run: |
+          set -euo pipefail
+          sudo chroot "$R" /bin/bash -c "
+            set -euo pipefail
+            mkdir -p /build && chown builder /build
+            cd /build
+            url=\"https://gitlab.archlinux.org/archlinux/packaging/packages/\$PKGDIR/-/archive/main/\$PKGDIR-main.tar.gz\"
+            curl -sL --retry 3 -o pkg.tar.gz \"\$url\" || { echo \"::error::PKGBUILD \$PKGDIR nao baixou\"; exit 1; }
+            mkdir -p \$PKGDIR && tar -xzf pkg.tar.gz -C \$PKGDIR --strip-components=1
+            chown -R builder /build/\$PKGDIR
+            cd /build/\$PKGDIR
+            sed -i -E \"s/^arch=\(.*\)/arch=('aarch64')/\" PKGBUILD
+            PACKAGER='rodin aarch64' sudo -u builder makepkg -sf --noconfirm --skippgpcheck --nocheck
+            ls -l *.pkg.tar.*
+          "
+
+      - name: verificar
+        run: |
+          set -euo pipefail
+          sudo find "$R"/build -name '*.pkg.tar.*' -exec cp -t /tmp/ {} +
+          shopt -s nullglob
+          pkgs=(/tmp/*.pkg.tar.zst /tmp/*.pkg.tar.xz)
+          [ ${#pkgs[@]} -gt 0 ] || { echo "::error::nenhum pacote gerado"; exit 1; }
+          mkdir -p out && rm -rf /tmp/x && mkdir /tmp/x
+          for p in "${pkgs[@]}"; do
+            cp "$p" out/
+            rm -rf /tmp/x/* && bsdtar -xf "$p" -C /tmp/x
+            n=$(bsdtar -xOf "$p" .PKGINFO | sed -nE 's/^pkgname = //p' | head -1)
+            v=$(bsdtar -xOf "$p" .PKGINFO | sed -nE 's/^pkgver = //p' | head -1)
+            bad=$(find /tmp/x -type f -exec objdump -T {} \; 2>/dev/null | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1)
+            echo "$n $v (GLIBC máx: ${bad:-estático})"
+            [ -n "$bad" ] && [ "$(printf '%s\n2.43\n' "${bad#GLIBC_}" | sort -V | tail -1)" != "2.43" ] && { echo "::error::$n exige $bad"; exit 1; }
+            ne=$(find /tmp/x/usr/bin /tmp/x/usr/lib 2>/dev/null -type f | xargs -r file -b 2>/dev/null | grep -c ELF || true)
+            echo "  ELF: $ne | sve: $(find /tmp/x -type f -exec objdump -d {} \; 2>/dev/null | grep -cE '\bsdot\b|\bsmmla\b|\bld1b\b' || true)"
+          done
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.target.name }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    needs: [build]
+    if: inputs.release && needs.build.result == 'success'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="pkgs-$(date -u +%Y%m%d-%H%M)"
+          gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "Arch ARM aarch64 $tag" \
+            --notes "Pacotes compilados no chroot ALARM (gcc 16, glibc 2.43), -mcpu=cortex-a725."
