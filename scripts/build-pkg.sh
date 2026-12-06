@@ -13,8 +13,8 @@ echo "[$(ts)] == alvo: $PKGDIR"
 sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
 pacman-key --init >/dev/null 2>&1
 pacman-key --populate archlinuxarm >/dev/null 2>&1
-pacman -Syy --noconfirm >/dev/null
-pacman -S --noconfirm --needed base-devel git sudo >/dev/null
+# atualizacao completa: evita mistura de versoes (expat x python)
+pacman -Syu --noconfirm --needed base-devel git sudo >/dev/null
 if [ -n "${EXTRA:-}" ]; then
   echo "[$(ts)] dependencias extras: $EXTRA"
   pacman -S --noconfirm --needed $EXTRA
