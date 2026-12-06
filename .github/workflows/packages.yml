@@ -58,6 +58,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: marca de tempo
+        run: echo "INICIO=$(date -u +%FT%TZ) EPOCH=$(date +%s)" | tee -a "$GITHUB_ENV"
+
       - name: imagem do rootfs
         run: |
           set -euo pipefail
@@ -72,13 +75,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$PWD/out" && chmod 777 "$PWD/out"
-          docker run --rm -e PKGDIR="$PKGDIR" \
+          docker run --rm -e PKGDIR="$PKGDIR" -e EXTRA="${{ matrix.target.extra }}" -e EXTRAFLAGS="${{ matrix.target.extraflags }}" \
             -v "$PWD/scripts:/scripts:ro" -v "$PWD/out:/out" \
             "$IMAGE" /bin/bash /scripts/build-pkg.sh
 
       - name: verificar
         run: |
           set -euo pipefail
+          command -v objdump >/dev/null || sudo apt-get install -y -qq binutils >/dev/null
           shopt -s nullglob
           pkgs=(out/*.pkg.tar.zst out/*.pkg.tar.xz)
           [ ${#pkgs[@]} -gt 0 ] || { echo "::error::nenhum pacote gerado"; exit 1; }
@@ -98,11 +102,45 @@ jobs:
           done
           ls -l out
 
+      - name: hook de falha
+        if: failure()
+        run: |
+          agora=$(date -u +%FT%TZ)
+          dur=$(( $(date +%s) - EPOCH ))
+          echo "::error::${GITHUB_JOB} FALHOU em $agora (inicio $INICIO, ${dur}s)"
+          {
+            echo "### ${{ matrix.target.name }} — FALHOU"
+            echo "- falhou em **$agora** (UTC)"
+            echo "- inicio: $INICIO | duracao: ${dur}s"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-${{ matrix.target.name }}
           path: out/*
           if-no-files-found: error
+
+  timeline:
+    needs: [build]
+    if: always()
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: linha do tempo exata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --paginate \
+            --jq '.jobs[] | [.name, .conclusion // .status, .started_at, .completed_at] | @tsv' \
+          | while IFS=$'\t' read -r nome fim ini completed; do
+              dur=""
+              if [ -n "$completed" ] && [ "$completed" != "null" ]; then
+                dur="$(( $(date -d "$completed" +%s) - $(date -d "$ini" +%s) ))s"
+              fi
+              printf '%-14s %-9s inicio %s fim %s (%s)\n' "$nome" "$fim" "${ini#*T}" "${completed#*T}" "$dur"
+              printf '| %s | %s | %s | %s | %s |\n' "$nome" "$fim" "${ini#*T}" "${completed#*T}" "$dur" >> "$GITHUB_STEP_SUMMARY"
+            done
+          echo "run $GITHUB_RUN_ID em https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" | tee -a "$GITHUB_STEP_SUMMARY"
 
   release:
     needs: [build]

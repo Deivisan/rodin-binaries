@@ -3,19 +3,26 @@
 # Entrada: PKGDIR (nome do pacote no GitLab do Arch). Saída: /out/*.pkg.tar.zst
 set -euo pipefail
 
+ts() { date -u +%H:%M:%S; }
+trap 'echo "[$(ts)] FALHOU na linha $LINENO (rc=$?)"' ERR
+
 : "${PKGDIR:?PKGDIR nao definido}"
 GLIBC_ALVO="2.43"
 
-echo "== alvo: $PKGDIR"
+echo "[$(ts)] == alvo: $PKGDIR"
 sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
 pacman-key --init >/dev/null 2>&1
 pacman-key --populate archlinuxarm >/dev/null 2>&1
 pacman -Syy --noconfirm >/dev/null
 pacman -S --noconfirm --needed base-devel git sudo >/dev/null
+if [ -n "${EXTRA:-}" ]; then
+  echo "[$(ts)] dependencias extras: $EXTRA"
+  pacman -S --noconfirm --needed $EXTRA
+fi
 
 glibc=$(pacman -Q glibc | awk '{print $2}')
 gcc=$(pacman -Q gcc | awk '{print $2}')
-echo "glibc=$glibc gcc=$gcc"
+echo "[$(ts)] glibc=$glibc gcc=$gcc"
 case "$glibc" in
   "$GLIBC_ALVO"*) echo "ABI do alvo confirmada" ;;
   *) echo "::error::glibc $glibc difere da $GLIBC_ALVO do rodin"; exit 1 ;;
@@ -26,13 +33,17 @@ cat >> /etc/makepkg.conf <<CONF
 CFLAGS="-mcpu=cortex-a725 -O3 -pipe -fno-plt"
 CXXFLAGS="-mcpu=cortex-a725 -O3 -pipe -fno-plt"
 MAKEFLAGS="-j$(nproc)"
+FLAGS_EXTRA="${EXTRAFLAGS:-}"
 OPTIONS=(strip docs !libtool !staticlibs emptydirs zipman purge !debug !lto)
 CONF
-grep -E '^(CFLAGS|MAKEFLAGS|OPTIONS)=' /etc/makepkg.conf | tail -3
+if [ -n "${EXTRAFLAGS:-}" ]; then
+  sed -i -E "s|^(CFLAGS=.*)\"|\1 $EXTRAFLAGS\"|; s|^(CXXFLAGS=.*)\"|\1 $EXTRAFLAGS\"|" /etc/makepkg.conf
+fi
+grep -E '^(CFLAGS|CXXFLAGS|MAKEFLAGS|OPTIONS)=' /etc/makepkg.conf | tail -4
 
 printf 'int main(void){return 0;}\n' > /tmp/t.c
 gcc -mcpu=cortex-a725 -O3 -o /tmp/t /tmp/t.c
-echo "gcc aceita -mcpu=cortex-a725"
+echo "[$(ts)] gcc aceita -mcpu=cortex-a725"
 
 id builder >/dev/null 2>&1 || useradd -m builder
 mkdir -p /etc/sudoers.d
@@ -50,6 +61,7 @@ cd "/build/$PKGDIR"
 sed -i -E "s/^arch=\(.*\)/arch=('aarch64')/" PKGBUILD
 grep -E '^(pkgver|arch)=' PKGBUILD
 
+echo "[$(ts)] iniciando makepkg"
 PACKAGER="rodin aarch64" sudo -u builder makepkg -sf --noconfirm --skippgpcheck --nocheck
 
 shopt -s nullglob
@@ -59,3 +71,4 @@ if [ ${#pkgs[@]} -eq 0 ]; then
   exit 1
 fi
 cp -v "${pkgs[@]}" /out/
+echo "[$(ts)] pacote pronto"
