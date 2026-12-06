@@ -68,6 +68,7 @@ jobs:
           sudo rm -f "$R/etc/resolv.conf"
           printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee "$R/etc/resolv.conf" >/dev/null
           sudo mkdir -p "$R/var/cache/pacman/pkg" "$R/dev/pts" "$R/dev/shm"
+          sudo mount -t tmpfs -o size=10G tmpfs "$R/var/cache/pacman/pkg"
           sudo mount -t proc proc "$R/proc"
           sudo mount -t sysfs sys "$R/sys"
           sudo mount --bind /dev "$R/dev"
