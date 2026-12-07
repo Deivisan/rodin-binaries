@@ -21,5 +21,17 @@
     "name": "ffmpeg",
     "pkgdir": "ffmpeg",
     "patch": "sed -i '/^  svt-av1$/d; /--enable-libsvtav1/d' PKGBUILD"
+  },
+  {
+    "name": "nano",
+    "pkgdir": "nano"
+  },
+  {
+    "name": "duf",
+    "pkgdir": "duf"
+  },
+  {
+    "name": "openssl",
+    "pkgdir": "openssl"
   }
 ]
