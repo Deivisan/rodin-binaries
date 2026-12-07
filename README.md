@@ -1,41 +1,75 @@
 # rodin-binaries
 
-Binários `aarch64` para o host Arch Linux ARM do rodin (POCO X7 Pro, Cortex-A725),
-compilados no GitHub Actions.
+Binários e pacotes `aarch64` otimizados para o **rodin** (POCO X7 Pro, MediaTek
+Dimensity 8400-Ultra, 8× Cortex-A725, ARMv9.2-A com SVE2, i8mm, bf16, dotprod,
+LSE), compilados no GitHub Actions sobre o runner ARM nativo.
 
-## Por que existe
+O objetivo é usar o que a CPU tem e o build genérico do repositório não usa:
+vetorização SVE2 de 128 bits, atômicas LSE e instruções de multiplicação de
+matriz (`smmla`, `sdot`).
 
-O rodin é ARMv9.2 com SVE2, i8mm e bf16; os pacotes do repo Arch são genéricos. Aqui os
-binários saem com `-C target-cpu=cortex-a725` (Rust) e `GOARM64=v9.2` (Go), o que liga
-atômicas LSE e vetorização que o build genérico não usa.
+## Estrutura
 
-## Segurança de compatibilidade
+| caminho | o que é |
+|---|---|
+| `targets.json` | alvos Go/Rust: `name`, `lang`, `src`, `bin` |
+| `packages.json` | pacotes Arch ARM: `name`, `pkgdir`, e opcionais `extra`, `extraflags`, `patch`, `pkgrel` |
+| `.github/workflows/build.yml` | compila os binários de `targets.json` |
+| `.github/workflows/packages.yml` | compila os pacotes de `packages.json` dentro do rootfs ALARM |
+| `scripts/build-pkg.sh` | roda dentro do container ALARM: `makepkg` com as flags do rodin |
+| `scripts/install.sh` | instala os binários em `/usr/local/bin` |
 
-- Todo alvo é conferido antes de virar artefato: `file` tem que dizer `aarch64` e a maior
-  versão `GLIBC_*` exigida não pode passar de **2.43** (a do rodin). Acima disso o job falha.
-- Os alvos atuais são Go com `CGO_ENABLED=0` (estático, nenhuma dependência) e Rust ligado
-  contra a glibc 2.34–2.39 do próprio runner, sempre abaixo de 2.43.
+## Compatibilidade de ABI (gate obrigatório)
+
+- Todo artefato tem que ser `aarch64` (`file`).
+- A maior versão `GLIBC_*` exigida não pode passar de **2.43** (glibc do rodin).
+  Acima disso o job falha. Binários estáticos (Go com `CGO_ENABLED=0`) passam
+  sem depender de glibc.
+- Os binários são conferidos antes do upload; os pacotes são extraídos e cada
+  executável/`.so` é auditado com `objdump -T`.
 
 ## Como rodar
 
-Aba Actions → *build aarch64 rodin binaries* → **Run workflow**.
+Aba **Actions** → escolha o workflow → **Run workflow**.
 
-- campo `only`: `gh,yq` compila só esses; vazio compila todos.
-- campo `release`: publica um release com os artefatos.
+- `only`: nomes separados por vírgula (`gh,yq` ou `ffmpeg,nano`); vazio = todos.
+- `release`: publica um release com os artefatos aprovados.
 
-Alvos em `targets.json`.
+O `build.yml` também roda em push para `main` quando muda `targets.json` ou o
+próprio workflow.
 
-## Limites conhecidos
+## Flags usadas
 
-- O GCC 14 do runner **não** conhece `-mcpu=cortex-a725`; só o 15/16. Por isso os alvos
-  aqui são Go/Rust (LLVM 20+ entende a CPU). Build C/C++ nativo exigiria imagem com GCC 15+.
-- Runner: `ubuntu-24.04-arm` (grátis em repo público). 20 jobs simultâneos no plano Free.
+- `-mcpu=cortex-a725` (GCC 15+/LLVM 20+): já traz `armv9.2-a`, `sve2`,
+  `sve2-bitperm`, `i8mm`, `bf16`, `dotprod` e `rcpc`.
+- **Nunca** junto de um `-march` mais pobre: no GCC aarch64 o `-march` tem
+  precedência e desligaria SVE2/i8mm. O `build-pkg.sh` remove o `-march` do
+  `makepkg.conf` do ALARM.
+- `-msve-vector-bits=128` em pacotes vetorizados (ffmpeg).
+- `-fno-semantic-interposition`: otimiza chamadas internas das `.so`.
+- Go: `GOOS=linux GOARCH=arm64 GOARM64=v9.2 CGO_ENABLED=0`.
+- Rust: `RUSTFLAGS="-C target-cpu=cortex-a725 -C opt-level=3"`.
 
 ## Instalar no rodin
 
 ```bash
-gh run download <run-id> -D dist   # ou baixe o release
+# binários (release ou artefato de uma run)
+gh release download <tag> -D dist
 sudo scripts/install.sh dist
+
+# pacotes Arch
+sudo pacman -U dist/*.pkg.tar.zst
 ```
 
-Vai para `/usr/local/bin`, que vem antes de `/usr/sbin` no PATH. Rollback: apagar o arquivo.
+Os binários vão para `/usr/local/bin`, que vem antes de `/usr/sbin` no PATH.
+Rollback de binário: apagar o arquivo em `/usr/local/bin`; de pacote:
+`pacman -R <nome>`.
+
+## Limites conhecidos
+
+- O GCC 14 do runner Ubuntu **não** conhece `-mcpu=cortex-a725`; por isso os
+  binários são Go/Rust (toolchains próprias) e os pacotes C/C++ compilam no
+  rootfs ALARM, que tem GCC 16.
+- Runner: `ubuntu-24.04-arm` (arm64 nativo, gratuito em repositório público).
+- `pkgrel` é incrementado (ou forçado via `pkgrel` no JSON) para o pacote vencer
+  o binário genérico do repositório Arch.
