@@ -6,5 +6,6 @@
   { "name": "xh",     "lang": "rust", "src": "xh",         "bin": "xh" },
   { "name": "sd",     "lang": "rust", "src": "sd",         "bin": "sd" },
   { "name": "procs",  "lang": "rust", "src": "procs",      "bin": "procs" },
-  { "name": "bottom", "lang": "rust", "src": "bottom",     "bin": "btm" }
+  { "name": "bottom", "lang": "rust", "src": "bottom",     "bin": "btm" },
+  { "name": "rg",     "lang": "rust", "src": "ripgrep",    "bin": "rg" }
 ]
