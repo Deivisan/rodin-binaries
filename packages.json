@@ -22,8 +22,8 @@
     "name": "ffmpeg",
     "pkgdir": "ffmpeg",
     "patch": "sed -i '/^  svt-av1$/d; /--enable-libsvtav1/d' PKGBUILD",
-    "pkgrel": 4,
-    "extraflags": "-O2"
+    "pkgrel": 5,
+    "extraflags": "-O2 -msve-vector-bits=128"
   },
   {
     "name": "nano",
