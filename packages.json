@@ -2,7 +2,8 @@
   {
     "name": "7zip",
     "pkgdir": "7zip",
-    "extraflags": "-Wno-error=array-bounds -Wno-error=stringop-overflow"
+    "extraflags": "-Wno-error=array-bounds -Wno-error=stringop-overflow -O2",
+    "pkgrel": 3
   },
   {
     "name": "poppler",
@@ -20,11 +21,15 @@
   {
     "name": "ffmpeg",
     "pkgdir": "ffmpeg",
-    "patch": "sed -i '/^  svt-av1$/d; /--enable-libsvtav1/d' PKGBUILD"
+    "patch": "sed -i '/^  svt-av1$/d; /--enable-libsvtav1/d' PKGBUILD",
+    "pkgrel": 4,
+    "extraflags": "-O2"
   },
   {
     "name": "nano",
-    "pkgdir": "nano"
+    "pkgdir": "nano",
+    "pkgrel": 3,
+    "extraflags": "-O2"
   },
   {
     "name": "duf",
@@ -33,5 +38,17 @@
   {
     "name": "openssl",
     "pkgdir": "openssl"
+  },
+  {
+    "name": "zstd",
+    "pkgrel": 2,
+    "extraflags": "-O2",
+    "pkgdir": "zstd"
+  },
+  {
+    "name": "icu",
+    "pkgrel": 2,
+    "extraflags": "-O2",
+    "pkgdir": "icu"
   }
 ]

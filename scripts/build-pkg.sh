@@ -72,6 +72,9 @@ sed -i -E "s/^arch=\(.*\)/arch=('aarch64')/" PKGBUILD
 # versao, o repo volta a ganhar (26.07-1 > 26.06-2) e a gente recompila.
 pkgrel_atual=$(sed -nE 's/^pkgrel=(.*)/\1/p' PKGBUILD | head -1)
 pkgrel_novo=$(( ${pkgrel_atual%%.*} + 1 ))
+# Quando o pacote do repo ja foi compilado por nos uma vez, +1 empata com a
+# versao instalada; PKGREL_OVERRIDE sobe o numero para o upgrade ser real.
+if [ -n "${PKGREL_OVERRIDE:-}" ]; then pkgrel_novo=$PKGREL_OVERRIDE; fi
 sed -i -E "s/^pkgrel=.*/pkgrel=$pkgrel_novo/" PKGBUILD
 grep -E '^(pkgver|pkgrel)=' PKGBUILD | tr '\n' ' '; echo
 if [ -n "${PATCH:-}" ]; then

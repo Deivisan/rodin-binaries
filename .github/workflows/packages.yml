@@ -86,10 +86,11 @@ jobs:
           EXTRA: ${{ matrix.target.extra }}
           EXTRAFLAGS: ${{ matrix.target.extraflags }}
           PATCH: ${{ matrix.target.patch }}
+          PKGREL_OVERRIDE: ${{ matrix.target.pkgrel }}
         run: |
           set -euo pipefail
           mkdir -p "$PWD/out" && chmod 777 "$PWD/out"
-          docker run --rm -e PKGDIR -e EXTRA -e EXTRAFLAGS -e PATCH \
+          docker run --rm -e PKGDIR -e EXTRA -e EXTRAFLAGS -e PATCH -e PKGREL_OVERRIDE \
             -v "$PWD/scripts:/scripts:ro" -v "$PWD/out:/out" \
             "$IMAGE" /bin/bash /scripts/build-pkg.sh
 
