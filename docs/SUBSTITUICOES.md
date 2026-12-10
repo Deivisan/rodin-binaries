@@ -110,3 +110,11 @@ Regra que eu adotaria:
 | arquivo/editor | `ouch`, `helix` | opcionais, sem conflito |
 
 O que **não** vale: `uutils`, e qualquer symlink sobre `grep`/`sed`/`find`.
+
+## Nota: Bun já é Rust
+
+Correção importante: **Bun 1.3.14 foi a última versão em Zig**. A 1.4.0
+(ago/2026) é a primeira escrita em **Rust** (port mecânico de ~780 mil linhas,
+JavaScriptCore continua em C++). O aparelho roda 1.4.5, então o Bun do celular
+é Rust. Ganhos da 1.4: startup ~4× menor, RAM ~35% menor, leaks de memória
+nativos corrigidos.
