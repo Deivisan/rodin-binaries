@@ -122,3 +122,34 @@ funcionasse:
   previsível, não por performance de execução.
 - Sempre medir com FIFO, núcleo fixo e duas ordens; sem isso o ruído do Android
   (load 15–20) engole qualquer diferencial.
+
+## 8. O que foi aplicado no aparelho (09/12/2026)
+
+**OpenBLAS** — o único ganho grande e reprodutível. `openblas 0.3.34-1`, com
+`libblas.so.3`, `libcblas.so.3` e `liblapack.so.3` apontados para
+`libopenblas.so.0` (o pacote do ALARM não declara *provides* de blas/lapack, então
+a troca é por symlink — ver `scripts/rodin-openblas.sh`).
+
+| numpy | BLAS de referência | OpenBLAS | ganho |
+|---|---|---|---|
+| fp64 1200×1200 | 3,30 GFLOPS | 60–74 GFLOPS | **18–22×** |
+| fp32 2000×2000 | 3,45 GFLOPS | 153–164 GFLOPS | **44–47×** |
+
+Threads (fp32 4096²): 1 = 163, **4 = 178**, 8 = 148 GFLOPS. Quatro threads é o
+melhor ponto; as A520 atrapalham. Para fixar: `OPENBLAS_NUM_THREADS=4`.
+
+Atenção: uma transação do pacman no mesmo minuto reverteu os três symlinks (voltaram
+para o BLAS de referência). Reaplicados e estáveis numa transação de teste
+posterior. **Rode o script depois de todo `pacman -Syu` e confira** com
+`ls -l /usr/lib/libblas.so.3`.
+
+**Pacotes atualizados** (fila do espelho zerada): imagemagick 7.1.2.37, starship
+1.28.0, mpg123 1.34.1, pango 1.59.0, tor 0.4.9.18, pcsclite 2.5.5,
+linux-aarch64/perf 7.3.8.
+
+O ganho do imagemagick **não se comprovou**: duas execuções do mesmo binário .37
+deram 5,82 s e 6,44 s — o ruído desse benchmark é ~10%, maior que a diferença
+entre versões. Atualização vale por correção/versão, não por velocidade.
+
+**Binários CLI**: nada a aplicar. zstd 0%, zstd -d +3,3%, lz4 +1,4%, jq −4%,
+rg −2% — tudo dentro do ruído, e já são os instalados.

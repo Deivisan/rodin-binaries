@@ -15,18 +15,11 @@ Versões online comparadas aqui no PC contra os DBs do espelho
 ## Pacotes
 
 - **719 instalados**, **2 foreign**: `paru 2.2.1-1`, `reflector 2023-5`.
-- **8 com atualização disponível**:
-
-| pacote | instalado | repo |
-|---|---|---|
-| imagemagick | 7.1.2.36-3 | 7.1.2.37-1 |
-| linux-aarch64 | 7.3.7-1 | 7.3.8-1 |
-| perf | 7.3.7-1 | 7.3.8-1 |
-| mpg123 | 1.33.7-1 | 1.34.1-1 |
-| pango | 1:1.58.3-1 | 1:1.59.0-1 |
-| pcsclite | 2.5.4-1 | 2.5.5-1 |
-| starship | 1.27.0-1 | 1.28.0-1 |
-| tor | 0.4.9.17-1 | 0.4.9.18-1 |
+- **8 pacotes atualizados em 09/12/2026** (fila zerada): imagemagick
+  7.1.2.37, linux-aarch64/perf 7.3.8, mpg123 1.34.1, pango 1.59.0, pcsclite
+  2.5.5, starship 1.28.0, tor 0.4.9.18. Também foi instalado **openblas
+  0.3.34** e os symlinks de blas/cblas/lapack apontam para ele — numpy passou de
+  ~3 GFLOPS para 60–164 GFLOPS (ver `docs/DESEMPENHO.md`).
 
 - **10 pacotes nossos à frente do repo** (build do CI instalado; `-Syu` não
   derruba): 7zip, duf, ffmpeg, hexyl, icu, nano, openssl, poppler, tesseract,
