@@ -29,7 +29,23 @@ Base: perfil real de uso do aparelho (`grep` 1964×, `sed` 646×, `git` 629×,
   `uv.lock`. JS/TS: `bun` **se** houver `bun.lock`. Sem lock, use o que o
   README/Makefile/package.json do projeto manda.
 - Ganho só se medido: `hyperfine`. Não afirme que é mais rápido sem rodar.
-- **Nunca crie symlink de nome clássico** (`grep`→`rg`, `sed`→`sd`, `find`→`fd`).
+- Symlink **só** quando não muda semântica: mesmo binário com outro nome, ou
+  port verificado byte-a-byte. Nunca troque `grep`→`rg`, `sed`→`sd`,
+  `find`→`fd` (ver seção "Symlinks permitidos").
+
+## Symlinks permitidos (já criados no aparelho)
+
+`sudo scripts/rodin-links.sh` cria os seguros; `--jq` liga `jq`→`qj` **depois de
+testar**; `--reverter` remove.
+
+| categoria | links | por quê é seguro |
+|---|---|---|
+| mesmo programa, outro nome | `sg`→ast-grep, `ripgrep`→rg, `fdfind`→fd, `batcat`→bat, `bottom`→btm, `git-delta`→delta, `difftastic`→difft, `tealdeer`→tldr, `xsv`→qsv | é literalmente o mesmo executável |
+| port verificado | `jq`→qj | testado no aparelho: 5 filtros idênticos, mesmo código de erro; 8× mais rápido e 62% menos RSS em 30 MB. **Diferença:** prefixo do stderr (`qj:` vs `jq:`) e `--version` |
+| CLI compatível, fluxo diferente | `gzip`→pigz, `bzip2`→pbzip2 | mesmas flags, saída válida; não é byte-idêntica |
+
+Proibido (muda resultado em silêncio): `grep`→`rg`, `sed`→`sd`, `find`→`fd`,
+`ls`→eza, `cat`→bat, `du`→dust, `ps`→procs, `jaq`→`jq`, `uutils`→coreutils.
 
 ## Tabela de escolha
 

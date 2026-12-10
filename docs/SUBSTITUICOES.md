@@ -90,12 +90,28 @@ Não faça no nível do sistema. Motivo concreto, com o perfil acima:
 | `jq` → `jaq` | `$ENV`, `debug`, formato de número/erro |
 | `awk` → `frawk` | subconjunto, não é POSIX completo |
 
-Regra que eu adotaria:
+Regra refinada (symlink é permitido quando NÃO muda semântica):
 
-1. **Nunca symlink de nome de sistema** (`grep`, `sed`, `find`, `ls`, `cat`, `du`, `ps`, `tar`, `jq`, `awk`).
-2. Instalar as alternativas **com o nome próprio** (`jaq`, `oxipng`, `vips`, `gping`, `trippy`, `dog`, `skim`, `mcfly`, `tealdeer`).
-3. Alias só no shell interativo, nunca no `PATH` global.
-4. Ensinar os agentes no `AGENTS.md` do repo: "use `rg` em vez de `grep -r`, `sd` em vez de `sed -i`, `fd` em vez de `find`" — assim a escolha é explícita, não implícita por symlink.
+| categoria | exemplo | veredito |
+|---|---|---|
+| mesmo binário, outro nome | `sg`→ast-grep, `ripgrep`→rg, `fdfind`→fd, `batcat`→bat, `bottom`→btm, `git-delta`→delta, `difftastic`→difft, `tealdeer`→tldr, `xsv`→qsv | **ligar** — risco zero |
+| port verificado | `jq`→qj | **ligar após teste** — 5 filtros idênticos, mesmo rc; stderr muda de prefixo |
+| contrato igual, fluxo diferente | `gzip`→pigz, `bzip2`→pbzip2 | ligar com ressalva: saída válida, não byte-idêntica |
+| semântica diferente | `grep`→rg, `sed`→sd, `find`→fd, `ls`→eza, `cat`→bat, `du`→dust, `ps`→procs, `jaq`→jq, `uutils`→coreutils | **proibido** — muda resultado em silêncio |
+
+Os seguros estão em `scripts/rodin-links.sh` (`--reverter` desfaz). O resto vai no
+`AGENTS.md` como preferência explícita, não como symlink.
+
+### qj x jq medido no aparelho (JSON de 30 MB)
+
+| | tempo | pico RSS |
+|---|---|---|
+| jq 1.8.2 | 1088 ms | 271 MB |
+| qj 0.3.0 | **135 ms** | **103,5 MB** |
+
+Saída idêntica em `slice`, `select`, `map`, `group_by`, índice; código de erro
+igual (5) em JSON inválido. Diferenças: prefixo do stderr e `--version`. Para
+NDJSON gigante o qj troca memória por paralelismo (janela de 80–410 MB).
 
 ## Onde o pré-compilado vale a pena
 
