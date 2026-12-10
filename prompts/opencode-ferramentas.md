@@ -125,3 +125,31 @@ Fora do espelho hoje: `watchexec` (404), `sq`, `usql`, `scc`, `biome`, `oxlint`,
 - Python só com uv.lock (`uv run`); JS só com bun.lock (`bun run`); senão siga README/Makefile.
 - Meça com hyperfine antes de afirmar ganho. Nunca symlink de nome clássico.
 ```
+
+## Prioridades reais para agentes (verificado em 10/12/2026)
+
+1. `rg` — inspeção de repositório; é a base de tudo (o harness já usa por baixo).
+2. `ast-grep` — quando regex é cego (estrutura, call sites, codemod).
+3. `fd` — montar lista de arquivos sem `find` verboso.
+4. `sd` — substituição em lote com preview (`-p`).
+5. `jq` (aqui mapeado para `qj`) — JSON; `jaq` só se testado.
+6. `difft` + `delta` com `--paging=never` — revisão de diff.
+7. `qsv` — CSV/dados tabulares sem `awk -F,`.
+8. `hyperfine` — validar "ficou mais rápido" nesta máquina big.LITTLE.
+
+## Disponibilidade verificada (upstream x ALARM)
+
+| ferramenta | upstream | ALARM extra | observação |
+|---|---|---|---|
+| ripgrep | **16.0.0** (22/11/2026) | 16.0.0 | subagente citou 15.2.0 — desatualizado |
+| ast-grep | 0.51.3 (16/11/2026) | 0.51.1 | leve atraso no espelho |
+| qsv | 30.0.0 (30/11/2026) | 28.0.0 | atraso de 2 majors |
+| jaq | 3.2.0 (19/11/2026) | 3.2.0 | ok |
+| jq | 1.8.2 (20/06/2026) | 1.8.2 | ok |
+| comby | 1.8.1 (**2022**) | ausente | projeto parado, sem build arm64 |
+| markitdown | 0.1.10 | ausente | Python, sem binário arm64 |
+| dasel | 3.12.0 | ausente | só há asset arm64 para macOS |
+| pup | 0.4.0 | ausente | tem `linux_arm64.zip` no GitHub |
+| scc | 4.1.0 | ausente | tem `Linux_arm64` no GitHub |
+| biome | 2.6.10 | ausente | tem `biome-linux-arm64` |
+| oxlint | 1.97.0 | ausente | build linux arm64 não confirmado |
