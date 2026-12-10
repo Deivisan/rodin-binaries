@@ -1,3 +1,3 @@
 #!/bin/sh
 # ranlib via Zig (índice de arquivos .a do alvo).
-exec zig ranlib "$@"
+exec "${ZIG:-zig}" ranlib "$@"

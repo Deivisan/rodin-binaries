@@ -14,4 +14,4 @@ for a in "$@"; do
   args+=("$a")
 done
 
-exec zig cc -target aarch64-linux-gnu.2.43 -mcpu=cortex_a725+aes+sha2+sha3 "${args[@]}"
+exec "${ZIG:-zig}" cc -target aarch64-linux-gnu.2.43 -mcpu=cortex_a725+aes+sha2+sha3 "${args[@]}"

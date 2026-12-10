@@ -2,5 +2,5 @@
 # C++ para o rodin: zig c++ aarch64, glibc 2.43, features do Cortex-A725.
 # Saída usa libc++/libunwind ESTÁTICAS (não libstdc++ do sistema). Para pacote
 # que instala .so consumida por outros programas, use o ALARM (packages.yml).
-exec zig c++ -target aarch64-linux-gnu.2.43 -mcpu=cortex_a725+aes+sha2+sha3 -O3 \
+exec "${ZIG:-zig}" c++ -target aarch64-linux-gnu.2.43 -mcpu=cortex_a725+aes+sha2+sha3 -O3 \
   -fno-semantic-interposition "$@"

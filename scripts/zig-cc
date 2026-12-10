@@ -1,4 +1,5 @@
 #!/bin/sh
-# C para o rodin: zig cc aarch64 com glibc 2.43 e as features do Cortex-A725.
-exec zig cc -target aarch64-linux-gnu.2.43 -mcpu=cortex_a725+aes+sha2+sha3 -O3 \
+# C para o rodin: zig cc aarch64, glibc 2.43 e features do Cortex-A725.
+# Usa $ZIG se definido (scripts/zig-env.sh aponta para o 0.18); senão o zig do PATH.
+exec "${ZIG:-zig}" cc -target aarch64-linux-gnu.2.43 -mcpu=cortex_a725+aes+sha2+sha3 -O3 \
   -fno-semantic-interposition "$@"

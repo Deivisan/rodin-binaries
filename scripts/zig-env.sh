@@ -18,7 +18,22 @@
 # (por isso o +aes+sha2+sha3), C++ sai com libc++ e não libstdc++, e Go não
 # aproveita nada disso (para Go use targets.json).
 
-_ZIG_AQUI=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# Descobre o diretório do script tanto em bash quanto em zsh (o shell do Deivi).
+if [ -n "${BASH_SOURCE[0]:-}" ]; then
+  _ZIG_AQUI=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+elif [ -n "${ZSH_VERSION:-}" ]; then
+  _ZIG_AQUI=$(cd "$(dirname "${(%):-%x}")" && pwd)
+else
+  _ZIG_AQUI=$(pwd)
+fi
+
+# Zig 0.18 (clang 23 / lld). Aceita um ZIG explícito; senão usa o dev local
+# instalado em ~/.local (zig-x86_64-linux-0.18*), senão o do PATH.
+if [ -z "${ZIG:-}" ]; then
+  ZIG=$(ls -d "$HOME"/.local/zig-*0.18*/zig 2>/dev/null | sort -V | tail -1 || true)
+  [ -n "$ZIG" ] || ZIG=$(command -v zig)
+fi
+export ZIG
 
 ZIG_GLIBC="2.43"
 ZIG_TRIPLE="aarch64-linux-gnu.${ZIG_GLIBC}"

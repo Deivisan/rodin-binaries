@@ -21,6 +21,7 @@ matriz (`smmla`, `sdot`).
 | `scripts/zig-*` | cross-compile aarch64 no PC com Zig (C/C++/Rust), glibc fixada em 2.43 |
 | `scripts/verify.sh` | gate local: aarch64, GLIBC ≤ 2.43 e contagem SVE/dotprod |
 | `docs/ZIG.md` | como e quando usar o Zig; tempos medidos e armadilhas |
+| `docs/DESEMPENHO.md` | quanto a recompilação massiva rende (medido no aparelho) |
 | `docs/AUDITORIA-CELULAR.md` | retrato do aparelho: pacotes, atualizações e SVE por binário |
 
 ## Compatibilidade de ABI (gate obrigatório)
