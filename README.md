@@ -18,6 +18,10 @@ matriz (`smmla`, `sdot`).
 | `.github/workflows/packages.yml` | compila os pacotes de `packages.json` dentro do rootfs ALARM |
 | `scripts/build-pkg.sh` | roda dentro do container ALARM: `makepkg` com as flags do rodin |
 | `scripts/install.sh` | instala os binários em `/usr/local/bin` |
+| `scripts/zig-*` | cross-compile aarch64 no PC com Zig (C/C++/Rust), glibc fixada em 2.43 |
+| `scripts/verify.sh` | gate local: aarch64, GLIBC ≤ 2.43 e contagem SVE/dotprod |
+| `docs/ZIG.md` | como e quando usar o Zig; tempos medidos e armadilhas |
+| `docs/AUDITORIA-CELULAR.md` | retrato do aparelho: pacotes, atualizações e SVE por binário |
 
 ## Compatibilidade de ABI (gate obrigatório)
 
@@ -49,6 +53,23 @@ próprio workflow.
 - `-fno-semantic-interposition`: otimiza chamadas internas das `.so`.
 - Go: `GOOS=linux GOARCH=arm64 GOARM64=v9.2 CGO_ENABLED=0`.
 - Rust: `RUSTFLAGS="-C target-cpu=cortex-a725 -C opt-level=3"`.
+
+## Build local com Zig (sem container)
+
+Para C/C++ sem dependência nativa e para crates isolados, dá para compilar no PC
+em segundos, com a glibc fixada em 2.43:
+
+```bash
+source scripts/zig-env.sh
+scripts/zig-build.sh crate sd              # -> dist/sd
+scripts/zig-build.sh make ../zstd-1.5.7 zstd
+scripts/verify.sh dist/*
+```
+
+O Zig resolve a raiz do problema do cross-gcc (glibc do host ≠ glibc do rodin,
+linker scripts com caminho absoluto). Limites: sem sysroot, então pacote com
+biblioteca nativa continua no `packages.yml`; Go continua no `targets.json`.
+Detalhes, tempos medidos e armadilhas: **[docs/ZIG.md](docs/ZIG.md)**.
 
 ## Instalar no rodin
 

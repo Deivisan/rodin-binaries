@@ -1,0 +1,4 @@
+#!/bin/sh
+# C para o rodin: zig cc aarch64 com glibc 2.43 e as features do Cortex-A725.
+exec zig cc -target aarch64-linux-gnu.2.43 -mcpu=cortex_a725+aes+sha2+sha3 -O3 \
+  -fno-semantic-interposition "$@"

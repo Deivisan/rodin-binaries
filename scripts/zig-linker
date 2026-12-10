@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Linker do cargo para aarch64 via Zig.
+#
+# O rustc manda --fix-cortex-a53-843419 para o linker em aarch64; o lld do Zig
+# não conhece esse workaround do bfd e aborta com "unsupported linker arg".
+# O A725 não é A53, então simplesmente descartamos o flag.
+set -euo pipefail
+
+args=()
+for a in "$@"; do
+  case "$a" in
+    --fix-cortex-a53-843419|-Wl,--fix-cortex-a53-843419) continue ;;
+  esac
+  args+=("$a")
+done
+
+exec zig cc -target aarch64-linux-gnu.2.43 -mcpu=cortex_a725+aes+sha2+sha3 "${args[@]}"

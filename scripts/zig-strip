@@ -1,0 +1,3 @@
+#!/bin/sh
+# strip de ELF aarch64 (llvm-strip aceita qualquer alvo; zig não tem subcomando).
+exec llvm-strip --strip-all "$@"

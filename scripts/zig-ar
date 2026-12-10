@@ -1,0 +1,3 @@
+#!/bin/sh
+# Arquivador (llvm-ar via Zig) para o alvo aarch64.
+exec zig ar "$@"
