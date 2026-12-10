@@ -106,9 +106,13 @@ pacman -S --needed ast-grep ruff tree-sitter jless htmlq qsv hurl typos gron \
 #                 duf zoxide fzf rga just gh pandoc sqlite3 uv bun zellij
 ```
 
-Fora do espelho hoje: `watchexec` (404), `sq`, `usql`, `scc`, `biome`, `oxlint`,
-`mise`, `comby`, `qj`, `frawk`, `fcp`, `resvg`. Para recompilar ao salvar, use
-`entr` ou laço com `inotifywait`.
+Instalados também fora do ALARM (release oficial aarch64, em `/usr/local/bin`):
+`qj` 0.3.0, `resvg` 0.51.0, `scc` 4.1.0, `oxlint` 1.97.0, `pup` 0.4.0,
+`biome` 2.6.10.
+
+Ainda sem build/entrega prática: `watchexec` (releases sem assets; use `entr`,
+instalado), `sq`, `usql`, `mise`, `comby` (parado desde 2022), `frawk`, `fcp`,
+`dasel` (só arm64 de macOS).
 
 ## Bloco curto para colar no AGENTS.md
 

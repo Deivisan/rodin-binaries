@@ -78,3 +78,22 @@ devolveria ~250–300 MB de RAM. Para trocar: `swapoff`, escrever `zstd` em
 | zstd/lz4 em 130 MB | 453 ms / 241 ms (compressão) |
 | OpenBLAS fp64 | 60–74 GFLOPS |
 | flags `-mcpu` em CLI | 0–3% (dentro do ruído) |
+
+## Checkpoint de 10/12/2026 (pós `pacman -Syu`)
+
+- **23 pacotes atualizados**, fila zerada (`pacman -Qu` = 0): dbus 1.16.6,
+  nodejs 26.15.0, sqlite 3.55.0, tmux 3.8_a, simdjson 5.4.1, protobuf 36.2,
+  opencv/python-opencv 5.1.0-5, go 1.27.5, rclone 1.76.1, gdu 6.0.0,
+  linux-aarch64 7.3.8-2, entre outros.
+- `node-gyp` conflitou com arquivos deixados pelo npm; resolvido com
+  `pacman -Syu --overwrite '/usr/lib/node_modules/node-gyp/*'`.
+- **OpenBLAS é desfeito pelo upgrade**: os symlinks voltaram para
+  `libblas.so.3.12.0`. Reaplicado com `rodin-openblas`.
+- **Symlinks intactos** (`jq`→`qj` e os 9 aliases).
+- Binários novos vindos de release oficial aarch64, em `/usr/local/bin`:
+  `qj 0.3.0`, `resvg 0.51.0`, `scc 4.1.0`, `oxlint 1.97.0`, `pup 0.4.0`,
+  `biome 2.6.10`. `watchexec` não tem assets no release; `entr` instalado no
+  lugar.
+- Medição OpenBLAS no momento (SoC 64 °C, core 7 em 1,0 GHz): fp64 1600²
+  ≈ 30–33 GFLOPS, contra 3,3 do BLAS de referência. Com o aparelho frio já deu
+  60–74 GFLOPS — o ganho relativo (~10×) se mantém.
