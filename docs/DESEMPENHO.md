@@ -153,3 +153,44 @@ entre versões. Atualização vale por correção/versão, não por velocidade.
 
 **Binários CLI**: nada a aplicar. zstd 0%, zstd -d +3,3%, lz4 +1,4%, jq −4%,
 rg −2% — tudo dentro do ruído, e já são os instalados.
+
+## 9. zram: lz4 x zstd (medido em 10/12/2026)
+
+Estado do aparelho: `lz4` ativo, 12 GiB de zram, 2,65 GiB de dados originais
+comprimidos em 915 MB (RAM usada pelo zram: 944 MB) — **taxa real 2,97×**.
+Desde o boot: **189 GB escritos** no swap (49,5M páginas), 128 GB lidos,
+35,2M falhas de página maiores.
+
+| | lz4 | zstd |
+|---|---|---|
+| CPU por GB comprimido | ~2,3 s | ~4,5 s |
+| CPU na leitura | ~1,3 GB/s | ~1,3 GB/s (empate medido) |
+| RAM ocupada (dados atuais) | 915 MB | ~600–660 MB |
+| CPU extra desde o boot | — | ~415 s ≈ **0,5% de um núcleo** |
+
+Conclusão: o argumento de CPU do lz4 é real e pequeno; o zstd devolveria
+~250–300 MB de RAM. Mantido lz4 por decisão do dono. O gargalo de verdade não é
+o algoritmo, é o volume de swap — que vem de pressão de memória.
+
+## 10. Onde a memória vai no OpenCode/OpenBot
+
+| processo | RSS | observação |
+|---|---|---|
+| `OpenCode-Rodin serve --service` | 361 MB | único servidor do aparelho (ppid 1) |
+| 4× `acp` | 4×45 MB | um servidor ACP **por cliente** |
+| 4× `serve --stdio` | 203+199+194+193 MB | backend de cada sessão ACP |
+| 4× helper `opencode-pty` | ~30 MB | |
+| `openbot-go-hostd` (Go) | 52 MB | pai dos ACP |
+| Android | ~10 GB | não recompilável |
+
+Cada sessão ACP custa ~240 MB. Não é vazamento nem duplicação acidental: é
+multi-agente. Reduzir = menos sessões simultâneas, não reescrever em Rust.
+
+## 11. Perfil de uso real (comandos dos agentes)
+
+Do `session_part` do `opencode.db`: `grep` 1964, `sed` 646, `git` 629,
+`python3` 602, `echo` 282, `ls` 211, `gh` 143, `rg` 118, `cat` 92, `adb` 44,
+`sqlite3` 37, `ps` 35, `tail` 35, `find` 33.
+
+Consequência direta: symlinkar `grep`→`rg` ou `sed`→`sd` mudaria o resultado de
+~2600 chamadas em silêncio. Detalhes em `docs/SUBSTITUICOES.md`.
