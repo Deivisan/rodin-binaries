@@ -23,6 +23,7 @@ matriz (`smmla`, `sdot`).
 | `scripts/rodin-openblas.sh` | no aparelho: aponta blas/cblas/lapack para o OpenBLAS e mede |
 | `docs/ZIG.md` | como e quando usar o Zig; tempos medidos e armadilhas |
 | `docs/DESEMPENHO.md` | quanto a recompilação massiva rende (medido no aparelho) |
+| `docs/SUBSTITUICOES.md` | alternativas Rust/Go prontas para aarch64 e o que é drop-in (quase nada) |
 | `docs/AUDITORIA-CELULAR.md` | retrato do aparelho: pacotes, atualizações e SVE por binário |
 
 ## Compatibilidade de ABI (gate obrigatório)
